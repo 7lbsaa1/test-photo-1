@@ -26,6 +26,35 @@ async function loadScaled(file) {
   return c;
 }
 
+// remove small disconnected specks left by the model (keep components that are a real part of the person)
+function dropIslands(img) {
+  const { data, width: W, height: H } = img, N = W * H, lab = new Int32Array(N), sizes = [0];
+  const stack = new Int32Array(N); let L = 0;
+  for (let s0 = 0; s0 < N; s0++) {
+    if (lab[s0] || data[s0 * 4 + 3] < 40) continue;
+    L++; let sp = 0, n = 0; stack[sp++] = s0; lab[s0] = L;
+    while (sp) { const p = stack[--sp]; n++; const px = p % W, py = (p / W) | 0;
+      if (px > 0) { const q = p - 1; if (!lab[q] && data[q * 4 + 3] >= 40) { lab[q] = L; stack[sp++] = q; } }
+      if (px < W - 1) { const q = p + 1; if (!lab[q] && data[q * 4 + 3] >= 40) { lab[q] = L; stack[sp++] = q; } }
+      if (py > 0) { const q = p - W; if (!lab[q] && data[q * 4 + 3] >= 40) { lab[q] = L; stack[sp++] = q; } }
+      if (py < H - 1) { const q = p + W; if (!lab[q] && data[q * 4 + 3] >= 40) { lab[q] = L; stack[sp++] = q; } } }
+    sizes.push(n);
+  }
+  const big = Math.max(...sizes), keep = Math.max(50, big * 0.01);
+  for (let i = 0; i < N; i++) { const a = data[i * 4 + 3]; if (a > 0 && a < 255) data[i * 4 + 3] = Math.round(255 * sstep(0.06, 0.8, a / 255)); }
+  for (let i = 0; i < N; i++) if (data[i * 4 + 3] && (!lab[i] ? true : sizes[lab[i]] < keep)) data[i * 4 + 3] = 0;
+}
+
+// bounding box of the person (rows/cols with enough opaque pixels)
+function personBox(img) {
+  const { data, width: W, height: H } = img, cols = new Uint32Array(W), rows = new Uint32Array(H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3] > 128) { cols[x]++; rows[y]++; }
+  const tc = Math.max(2, H * 0.01), tr = Math.max(2, W * 0.01);
+  let x0 = 0, x1 = W, y0 = 0, y1 = H;
+  while (x0 < W && cols[x0] < tc) x0++; while (x1 > x0 && cols[x1 - 1] < tc) x1--;
+  while (y0 < H && rows[y0] < tr) y0++; while (y1 > y0 && rows[y1 - 1] < tr) y1--;
+  return { x0, x1, y0, y1 };
+}
 async function handle(file) {
   $("err").classList.add("hidden");
   if (!file.type.startsWith("image/")) return showErr("اختار ملف صورة من فضلك.");
@@ -40,24 +69,42 @@ async function handle(file) {
     drawFit($("cOrig"), src, 360);
     const blob = await new Promise((r) => src.toBlob(r, "image/png"));
     setProg(0.02, "جاري تجهيز الذكاء الاصطناعي...");
-    const out = await removeBackground(blob, {
+    const opts = (lo, hi) => ({
       model: "isnet",
       output: { format: "image/png", quality: 1 },
       progress: (key, cur, total) => {
         if (key.startsWith("fetch")) setProg(0.05 + 0.6 * (cur / total), "جاري تحميل نموذج الذكاء الاصطناعي (أول مرة بس)...");
-        else setProg(0.75, "جاري إزالة الخلفية بدقة...");
+        else setProg(lo, "جاري إزالة الخلفية بدقة...");
       },
     });
-    setProg(0.9, "جاري تنضيف الحواف...");
+    const out = await removeBackground(blob, opts(0.7));
+    setProg(0.8, "جاري تنضيف الحواف...");
     const bmp = await createImageBitmap(out);
     const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0);
-    state.cut = x.getImageData(0, 0, c.width, c.height);
+    let cutImg = x.getImageData(0, 0, c.width, c.height);
+    // second pass: if the person is small in the frame, crop around them so the model sees them at full resolution
+    const bb = personBox(cutImg);
+    const fw = bb.x1 - bb.x0, fh = bb.y1 - bb.y0;
+    if (fw * fh < 0.55 * c.width * c.height) {
+      const mx = Math.round(fw * 0.14), my = Math.round(fh * 0.1);
+      const cx0 = Math.max(0, bb.x0 - mx), cy0 = Math.max(0, bb.y0 - my), cx1 = Math.min(c.width, bb.x1 + mx), cy1 = Math.min(c.height, bb.y1 + my);
+      const cc = document.createElement("canvas"); cc.width = cx1 - cx0; cc.height = cy1 - cy0;
+      cc.getContext("2d").drawImage(src, cx0, cy0, cc.width, cc.height, 0, 0, cc.width, cc.height);
+      setProg(0.82, "جاري إعادة المعالجة على الشخص بدقة أعلى...");
+      const out2 = await removeBackground(await new Promise((r) => cc.toBlob(r, "image/png")), opts(0.85));
+      const b2 = await createImageBitmap(out2);
+      const t = document.createElement("canvas"); t.width = c.width; t.height = c.height;
+      const tx = t.getContext("2d", { willReadFrequently: true }); tx.drawImage(b2, cx0, cy0, cc.width, cc.height);
+      cutImg = tx.getImageData(0, 0, c.width, c.height);
+    }
+    state.cut = cutImg;
     state.w = c.width; state.h = c.height;
     setProg(0.93, "جاري تدقيق حواف الشعر...");
     await new Promise((r) => setTimeout(r, 30));
     refineAlpha(state.cut, src);
     cleanBg(state.cut, src);
+    dropIslands(state.cut);
     decontaminate(state.cut, src);
     state.metrics = measure(state.cut);
     buildFlat();
@@ -124,7 +171,7 @@ function cleanBg(img, srcCanvas) {
     const a = data[i * 4 + 3];
     if (a < 8 || a > 240 || bc[0][i] < 0) continue;
     const dr = sd[i * 4] - bc[0][i], dg = sd[i * 4 + 1] - bc[1][i], db = sd[i * 4 + 2] - bc[2][i];
-    k[i] = sstep(0.05, 0.3, Math.sqrt(dr * dr + dg * dg + db * db) / 255);
+    k[i] = sstep(0.04, 0.22, Math.sqrt(dr * dr + dg * dg + db * db) / 255);
   }
   const kb = box(k, W, H, Math.max(3, Math.round(Math.max(W, H) / 700)));
   for (let i = 0; i < N; i++) { const a = data[i * 4 + 3]; if (a < 8 || a > 240) continue; data[i * 4 + 3] = Math.round(a * Math.min(k[i], kb[i] * 1.0 + 0.15 > 1 ? 1 : kb[i] + 0.15) * 1); }
