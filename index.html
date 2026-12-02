@@ -3,29 +3,68 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>صورة رسمية - منصة حلبسة</title>
-<meta name="description" content="حوّل صورتك العادية لصورة رسمية بخلفية بيضاء، بمقاس الأوراق الرسمية، وورقة طباعة جاهزة للمصور. كل حاجة بتتم على جهازك.">
+<title>صورة رسمية | منصة حلبسة</title>
+<meta name="description" content="حوّل صورتك العادية لصورة رسمية بخلفية بيضاء بجودة عالية، بمقاس الأوراق الرسمية، وورقة طباعة جاهزة للمصور. المعالجة بتتم على جهازك.">
+<script src="logos.js"></script>
+<script>
+  (function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  document.documentElement.classList.toggle('dark',t==='dark');document.documentElement.dataset.theme=t;})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
+<script>window.tailwind={config:{darkMode:'class',corePlugins:{preflight:false}}}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="importmap">
+{"imports":{
+ "react":"https://esm.sh/react@18.3.1",
+ "react/jsx-runtime":"https://esm.sh/react@18.3.1/jsx-runtime",
+ "react-dom/client":"https://esm.sh/react-dom@18.3.1/client?external=react",
+ "framer-motion":"https://esm.sh/framer-motion@11.11.17?external=react,react-dom",
+ "lucide-react":"https://esm.sh/lucide-react@0.460.0?external=react"
+}}
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="https://7lbsaa1.github.io/7lbsaa/">حلبسة</a>
-  <button id="theme" class="icon-btn" aria-label="تغيير المظهر">◐</button>
+  <div class="top-in">
+    <a class="brand" href="https://7lbsaa1.github.io/7lbsaa/" aria-label="منصة حلبسة"><img id="brand-img" alt="7lbsaa"></a>
+    <nav class="nav">
+      <a href="https://7lbsaa1.github.io/7lbsaa/">الرئيسية</a>
+      <a href="https://7lbsaa1.github.io/AI-PHOTO.7lbsaa/">محسّن الصور</a>
+      <a href="https://7lbsaa-teachers.vercel.app/">المدرسين</a>
+    </nav>
+    <div id="theme-root" class="theme-root"></div>
+  </div>
 </header>
 
 <main>
   <section class="hero">
-    <h1>صورة رسمية جاهزة للأوراق</h1>
-    <p>ارفع صورتك العادية، وخد صورة بخلفية بيضاء نضيفة، بمقاس الأوراق الرسمية، وورقة طباعة تبعتها للمصور.</p>
-    <p class="priv">🔒 الصورة بتتعالج على جهازك ومبتترفعش لأي سيرفر.</p>
+    <span class="badge">نسخة تجريبية 1</span>
+    <h1>صورة رسمية جاهزة للأوراق في ثواني</h1>
+    <p>ارفع صورتك العادية، والموقع يشيل الخلفية بدقة ويحط خلفية بيضاء نضيفة، يقصها بمقاس الأوراق الرسمية، ويطلعلك ورقة طباعة جاهزة للمصور.</p>
+    <ul class="chips">
+      <li>✓ إزالة خلفية بالذكاء الاصطناعي</li>
+      <li>✓ جودة حتى 600 DPI</li>
+      <li>✓ ورقة طباعة 10×15 سم</li>
+      <li>🔒 الصورة مبتسيبش جهازك</li>
+    </ul>
   </section>
+
+  <ol class="steps" aria-label="الخطوات">
+    <li><b>1</b><span>ارفع صورتك</span></li>
+    <li><b>2</b><span>اظبط الصورة الرسمية</span></li>
+    <li><b>3</b><span>نزّل وابعت للمصور</span></li>
+  </ol>
 
   <section class="card" id="step-upload">
     <label class="drop" id="drop">
       <input type="file" id="file" accept="image/*" hidden>
-      <div class="drop-icon">📷</div>
+      <div class="drop-icon">
+        <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      </div>
       <strong>اضغط لاختيار صورة أو اسحبها هنا</strong>
-      <span>الأفضل: وشك واضح، إضاءة كويسة، وكتافك ظاهرة</span>
+      <span>الأفضل: وشك واضح، إضاءة كويسة، وكتافك ظاهرة. كل ما الصورة أكبر الجودة أحسن.</span>
     </label>
   </section>
 
@@ -46,28 +85,45 @@
       </figure>
     </div>
 
-    <div class="controls" id="controls">
-      <label>حجم الوش في الإطار <input type="range" id="zoom" min="60" max="140" value="100"></label>
-      <label>أعلى / أسفل <input type="range" id="shift" min="-30" max="30" value="0"></label>
-      <label>يمين / شمال <input type="range" id="hshift" min="-30" max="30" value="0"></label>
-      <label>حواف الشخص (أنحف ↔ أعرض) <input type="range" id="edge" min="-10" max="10" value="0"></label>
-      <label>حدة الصورة <input type="range" id="sharp" min="0" max="100" value="35"></label>
-      <label>فرشاة مسح بقايا الخلفية (اسحب على الصورة الرسمية)
+    <div class="controls hidden" id="controls">
+      <fieldset>
+        <legend>الإطار</legend>
+        <label>حجم الوش في الإطار <input type="range" id="zoom" min="60" max="140" value="100"></label>
+        <label>أعلى / أسفل <input type="range" id="shift" min="-30" max="30" value="0"></label>
+        <label>يمين / شمال <input type="range" id="hshift" min="-30" max="30" value="0"></label>
+      </fieldset>
+      <fieldset>
+        <legend>الجودة والحواف</legend>
+        <label>حواف الشخص (أنحف ↔ أعرض) <input type="range" id="edge" min="-10" max="10" value="0"></label>
+        <label>حدة الصورة <input type="range" id="sharp" min="0" max="100" value="35"></label>
+        <label>دقة الإخراج
+          <select id="dpi"><option value="300">300 DPI (عادية)</option><option value="600" selected>600 DPI (عالية جدًا)</option></select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>المقاس والطباعة</legend>
+        <label>مقاس الصورة
+          <select id="size">
+            <option value="4x6" selected>4 × 6 سم</option>
+            <option value="3x4">3 × 4 سم</option>
+            <option value="3.5x4.5">3.5 × 4.5 سم</option>
+            <option value="5x5">5 × 5 سم</option>
+            <option value="3.5x5">3.5 × 5 سم</option>
+          </select>
+        </label>
+        <label>اتجاه الورقة
+          <select id="orient"><option value="p" selected>طولي 10×15</option><option value="l">عرضي 15×10</option></select>
+        </label>
+        <label>صيغة الملف
+          <select id="fmt"><option value="jpg" selected>JPG (أصغر حجم)</option><option value="png">PNG (بدون ضغط)</option></select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>فرشاة مسح بقايا الخلفية</legend>
         <span class="row"><button class="btn small" id="brush" type="button">تفعيل الفرشاة</button><button class="btn small" id="undo" type="button">تراجع</button></span>
-        <input type="range" id="bsize" min="4" max="60" value="22">
-      </label>
-      <label>مقاس الصورة
-        <select id="size">
-          <option value="4x6" selected>4 × 6 سم</option>
-          <option value="3x4">3 × 4 سم</option>
-          <option value="3.5x4.5">3.5 × 4.5 سم</option>
-          <option value="5x5">5 × 5 سم</option>
-          <option value="3.5x5">3.5 × 5 سم</option>
-        </select>
-      </label>
-      <label>اتجاه الورقة
-        <select id="orient"><option value="p" selected>طولي 10×15</option><option value="l">عرضي 15×10</option></select>
-      </label>
+        <label>حجم الفرشاة <input type="range" id="bsize" min="4" max="60" value="22"></label>
+        <small>فعّل الفرشاة واسحب على الصورة الرسمية لمسح أي بقايا.</small>
+      </fieldset>
     </div>
 
     <div class="grid sheetgrid hidden" id="sheetwrap">
@@ -79,14 +135,16 @@
         <button class="btn primary" id="dlId">تحميل الصورة الرسمية</button>
         <button class="btn primary" id="dlSheet">تحميل ورقة الطباعة (للمصور)</button>
         <button class="btn" id="again">صورة جديدة</button>
-        <p class="hint">الورقة بدقة 300 DPI وجاهزة تتطبع على ورق 10×15 سم بحجم حقيقي (من غير تكبير أو "Fit to page").</p>
+        <p class="hint">الورقة بدقة حقيقية (300 أو 600 DPI) وجاهزة تتطبع على ورق 10×15 سم بالحجم الحقيقي. اطلب من المصور يطبعها من غير تكبير أو "Fit to page".</p>
       </div>
     </div>
   </section>
   <p class="err hidden" id="err"></p>
 </main>
 
-<footer>جميع الحقوق محفوظة منصة <a href="https://7lbsaa1.github.io/7lbsaa/">حلبسة</a></footer>
+<div class="footer-wrap" dir="ltr"><div id="footer-root"></div></div>
+<script>document.getElementById("brand-img").src=LOGOS.word;var l=document.createElement("link");l.rel="icon";l.href=LOGOS.mark;document.head.appendChild(l);</script>
 <script type="module" src="app.js"></script>
+<script type="module" src="mount.js"></script>
 </body>
 </html>
