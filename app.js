@@ -1,13 +1,9 @@
 import { removeBackground } from "https://esm.sh/@imgly/background-removal@1.7.0";
 
 const $ = (id) => document.getElementById(id);
-const DPI = 300, MAXSIDE = 2400;
+let DPI = 600;
+const MAXSIDE = 3000;
 const cm2px = (cm) => Math.round((cm / 2.54) * DPI);
-
-// theme
-const root = document.documentElement;
-root.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-$("theme").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; localStorage.setItem("theme", root.dataset.theme); };
 
 const state = { crop: null, hist: [], brush: false, cut: null, flat: null, metrics: null, w: 0, h: 0, idCanvas: null, name: "photo" };
 
@@ -58,6 +54,9 @@ async function handle(file) {
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0);
     state.cut = x.getImageData(0, 0, c.width, c.height);
     state.w = c.width; state.h = c.height;
+    setProg(0.93, "جاري تدقيق حواف الشعر...");
+    await new Promise((r) => setTimeout(r, 30));
+    refineAlpha(state.cut, src);
     decontaminate(state.cut);
     state.metrics = measure(state.cut);
     buildFlat();
@@ -76,6 +75,37 @@ function drawFit(canvas, src, maxw) {
   const k = Math.min(1, maxw / src.width);
   canvas.width = Math.round(src.width * k); canvas.height = Math.round(src.height * k);
   const x = canvas.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(src, 0, 0, canvas.width, canvas.height);
+}
+
+
+// ---- edge refinement: guided filter (alpha follows the real edges of the photo) ----
+function box(a, W, H, r) {
+  const t = new Float32Array(W * H), o = new Float32Array(W * H), P = new Float64Array(Math.max(W, H) + 1);
+  for (let y = 0; y < H; y++) { const row = y * W; P[0] = 0;
+    for (let x = 0; x < W; x++) P[x + 1] = P[x] + a[row + x];
+    for (let x = 0; x < W; x++) { const l = Math.max(0, x - r), h = Math.min(W, x + r + 1); t[row + x] = (P[h] - P[l]) / (h - l); } }
+  for (let x = 0; x < W; x++) { P[0] = 0;
+    for (let y = 0; y < H; y++) P[y + 1] = P[y] + t[y * W + x];
+    for (let y = 0; y < H; y++) { const l = Math.max(0, y - r), h = Math.min(H, y + r + 1); o[y * W + x] = (P[h] - P[l]) / (h - l); } }
+  return o;
+}
+function refineAlpha(img, srcCanvas) {
+  const { data, width: W, height: H } = img, N = W * H;
+  let sd;
+  if (srcCanvas.width === W && srcCanvas.height === H) sd = srcCanvas.getContext("2d").getImageData(0, 0, W, H).data;
+  else { const t = document.createElement("canvas"); t.width = W; t.height = H; const tx = t.getContext("2d"); tx.drawImage(srcCanvas, 0, 0, W, H); sd = tx.getImageData(0, 0, W, H).data; }
+  const I = new Float32Array(N), p = new Float32Array(N), Ip = new Float32Array(N), II = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const g = (0.299 * sd[i * 4] + 0.587 * sd[i * 4 + 1] + 0.114 * sd[i * 4 + 2]) / 255; I[i] = g; p[i] = data[i * 4 + 3] / 255; Ip[i] = g * p[i]; II[i] = g * g; }
+  const r = Math.max(4, Math.round(Math.max(W, H) / 350)), eps = 1e-3;
+  const mI = box(I, W, H, r), mp = box(p, W, H, r), mIp = box(Ip, W, H, r), mII = box(II, W, H, r);
+  const A = new Float32Array(N), B = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const v = mII[i] - mI[i] * mI[i], c = mIp[i] - mI[i] * mp[i]; A[i] = c / (v + eps); B[i] = mp[i] - A[i] * mI[i]; }
+  const mA = box(A, W, H, r), mB = box(B, W, H, r), mp2 = box(p, W, H, r * 2), mps = box(p, W, H, Math.max(2, Math.round(r / 3)));
+  for (let i = 0; i < N; i++) {
+    let q = mA[i] * I[i] + mB[i];
+    if (mp2[i] < 0.004 || mps[i] < 0.03) q = 0; else if (mp2[i] > 0.996) q = 1;
+    data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, q)) * 255);
+  }
 }
 
 // replace RGB of edge pixels (contaminated by old background) with nearby solid subject colour
@@ -126,9 +156,11 @@ function buildFlat() {
   x.putImageData(out, 0, 0); state.flat = cv;
 }
 
+$("dpi").addEventListener("change", () => { DPI = +$("dpi").value; });
 function sizeCm() { return $("size").value.split("x").map(Number); }
 
 function renderId() {
+  DPI = +$("dpi").value;
   const [wc, hc] = sizeCm(), pw = cm2px(wc), ph = cm2px(hc), m = state.metrics;
   let H = (m.headH / 0.72) * (100 / +$("zoom").value);
   const W = H * (pw / ph);
@@ -145,7 +177,7 @@ function renderId() {
   }
   sharpen(c, +$("sharp").value / 100);
   state.idCanvas = c;
-  const view = $("cId"); view.width = c.width; view.height = c.height; view.style.width = Math.min(300, c.width) + "px";
+  const view = $("cId"); view.width = c.width; view.height = c.height; view.style.width = "min(340px, 100%)";
   view.getContext("2d").drawImage(c, 0, 0);
 }
 // resize in steps of at most 2x for smooth, ringing-free results
@@ -162,14 +194,17 @@ function stepResize(srcCanvas, sx, sy, sw, sh, tw, th) {
 }
 function sharpen(canvas, amt) {
   if (amt <= 0) return;
-  const x = canvas.getContext("2d"), W = canvas.width, H = canvas.height, id = x.getImageData(0, 0, W, H), s = id.data, o = new Uint8ClampedArray(s);
-  for (let y = 1; y < H - 1; y++) for (let xx = 1; xx < W - 1; xx++) { const i = (y * W + xx) * 4;
-    for (let ch = 0; ch < 3; ch++) { const v = s[i + ch], nb = (s[i + ch - 4] + s[i + ch + 4] + s[i + ch - W * 4] + s[i + ch + W * 4]) / 4;
-      o[i + ch] = v + (v - nb) * amt * 1.2; } }
-  id.data.set(o); x.putImageData(id, 0, 0);
+  const W = canvas.width, H = canvas.height, x = canvas.getContext("2d");
+  const blurC = document.createElement("canvas"); blurC.width = W; blurC.height = H;
+  const bx = blurC.getContext("2d"); bx.filter = `blur(${(0.9 * DPI / 300).toFixed(2)}px)`; bx.drawImage(canvas, 0, 0);
+  if (bx.filter === "none") return;
+  const o = x.getImageData(0, 0, W, H), s = o.data, b = bx.getImageData(0, 0, W, H).data, k = amt * 1.4;
+  for (let i = 0; i < s.length; i += 4) for (let c = 0; c < 3; c++) s[i + c] = s[i + c] + (s[i + c] - b[i + c]) * k;
+  x.putImageData(o, 0, 0);
 }
 
 function renderSheet() {
+  DPI = +$("dpi").value;
   const [wc, hc] = sizeCm(), land = $("orient").value === "l";
   const SW = cm2px(land ? 15 : 10), SH = cm2px(land ? 10 : 15), pw = cm2px(wc), ph = cm2px(hc);
   const gap = cm2px(0.2), mar = cm2px(0.3);
@@ -182,27 +217,36 @@ function renderSheet() {
     const px = ox + q * (pw + gap), py = oy + r * (ph + gap);
     x.drawImage(state.idCanvas, px, py); x.strokeRect(px - 0.5, py - 0.5, pw + 1, ph + 1);
   }
-  $("sheetcap").textContent = `ورقة الطباعة ${land ? "15×10" : "10×15"} سم، ${cols * rows} صور (${wc}×${hc} سم)`;
+  $("sheetcap").textContent = `ورقة الطباعة ${land ? "15×10" : "10×15"} سم، ${cols * rows} صور (${wc}×${hc} سم) - ${DPI} DPI`;
 }
 
 let raf = 0;
 function render() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderId(); renderSheet(); }); }
-["zoom", "shift", "hshift", "sharp", "size", "orient"].forEach((id) => $(id).addEventListener("input", () => state.cut && render()));
+["zoom", "shift", "hshift", "sharp", "size", "orient", "dpi"].forEach((id) => $(id).addEventListener("input", () => state.cut && render()));
 $("edge").addEventListener("input", () => { if (!state.cut) return; buildFlat(); render(); });
 
-// JPEG with real 300 DPI so the print shop prints at true size
-async function jpg300(canvas) {
-  const b = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.95));
+// exports carry the real DPI so the print shop prints at true size
+const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (u) => { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+async function encode(canvas) {
+  const png = $("fmt").value === "png";
+  const b = await new Promise((r) => canvas.toBlob(r, png ? "image/png" : "image/jpeg", 0.98));
   const u = new Uint8Array(await b.arrayBuffer());
-  if (u[2] === 0xff && u[3] === 0xe0) { u[13] = 1; u[14] = DPI >> 8; u[15] = DPI & 255; u[16] = DPI >> 8; u[17] = DPI & 255; }
-  return new Blob([u], { type: "image/jpeg" });
+  if (!png) {
+    if (u[2] === 0xff && u[3] === 0xe0) { u[13] = 1; u[14] = DPI >> 8; u[15] = DPI & 255; u[16] = DPI >> 8; u[17] = DPI & 255; }
+    return { blob: new Blob([u], { type: "image/jpeg" }), ext: "jpg" };
+  }
+  const ppm = Math.round(DPI / 0.0254), chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1; dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const out = new Uint8Array(u.length + 21); out.set(u.subarray(0, 33)); out.set(chunk, 33); out.set(u.subarray(33), 54);
+  return { blob: new Blob([out], { type: "image/png" }), ext: "png" };
 }
 async function save(canvas, name) {
-  const b = await jpg300(canvas), a = document.createElement("a");
-  a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  const { blob, ext } = await encode(canvas), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `${name}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-$("dlId").onclick = () => save(state.idCanvas, `${state.name}-official.jpg`);
-$("dlSheet").onclick = () => save($("cSheet"), `${state.name}-print-sheet.jpg`);
+$("dlId").onclick = () => save(state.idCanvas, `${state.name}-official`);
+$("dlSheet").onclick = () => save($("cSheet"), `${state.name}-print-sheet`);
 
 // manual eraser for leftovers (e.g. an object touching the hair)
 $("brush").onclick = () => { state.brush = !state.brush; $("brush").textContent = state.brush ? "إيقاف الفرشاة" : "تفعيل الفرشاة"; $("cId").style.cursor = state.brush ? "crosshair" : ""; $("cId").style.touchAction = state.brush ? "none" : ""; };
