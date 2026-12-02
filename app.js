@@ -57,7 +57,8 @@ async function handle(file) {
     setProg(0.93, "جاري تدقيق حواف الشعر...");
     await new Promise((r) => setTimeout(r, 30));
     refineAlpha(state.cut, src);
-    decontaminate(state.cut);
+    cleanBg(state.cut, src);
+    decontaminate(state.cut, src);
     state.metrics = measure(state.cut);
     buildFlat();
     setProg(1, "تمام");
@@ -108,19 +109,53 @@ function refineAlpha(img, srcCanvas) {
   }
 }
 
-// replace RGB of edge pixels (contaminated by old background) with nearby solid subject colour
-function decontaminate(img) {
-  const { data, width: W, height: H } = img, R = 4;
-  const src = new Uint8ClampedArray(data);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = (y * W + x) * 4, a = src[i + 3];
-    if (a > 235 || a < 3) continue;
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let dy = -R; dy <= R; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
-      for (let dx = -R; dx <= R; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;
-        const j = (yy * W + xx) * 4; if (src[j + 3] > 245) { r += src[j]; g += src[j + 1]; b += src[j + 2]; n++; } } }
-    if (n) { data[i] = r / n; data[i + 1] = g / n; data[i + 2] = b / n; }
+// drop semi-transparent pixels whose colour matches the surrounding old background (wall/plant patches left in the mask)
+function cleanBg(img, srcCanvas) {
+  const { data, width: W, height: H } = img, N = W * H;
+  let sd;
+  if (srcCanvas.width === W && srcCanvas.height === H) sd = srcCanvas.getContext("2d").getImageData(0, 0, W, H).data;
+  else { const t = document.createElement("canvas"); t.width = W; t.height = H; const tx = t.getContext("2d"); tx.drawImage(srcCanvas, 0, 0, W, H); sd = tx.getImageData(0, 0, W, H).data; }
+  const w = new Float32Array(N);
+  for (let i = 0; i < N; i++) w[i] = data[i * 4 + 3] < 8 ? 1 : 0;
+  const r = Math.max(12, Math.round(Math.max(W, H) / 70));
+  const bw = box(w, W, H, r), bc = [0, 1, 2].map((c) => { const f = new Float32Array(N); for (let i = 0; i < N; i++) f[i] = w[i] * sd[i * 4 + c]; const b = box(f, W, H, r); for (let i = 0; i < N; i++) b[i] = bw[i] > 0.01 ? b[i] / bw[i] : -1; return b; });
+  const k = new Float32Array(N).fill(1);
+  for (let i = 0; i < N; i++) {
+    const a = data[i * 4 + 3];
+    if (a < 8 || a > 240 || bc[0][i] < 0) continue;
+    const dr = sd[i * 4] - bc[0][i], dg = sd[i * 4 + 1] - bc[1][i], db = sd[i * 4 + 2] - bc[2][i];
+    k[i] = sstep(0.05, 0.3, Math.sqrt(dr * dr + dg * dg + db * db) / 255);
   }
+  const kb = box(k, W, H, Math.max(3, Math.round(Math.max(W, H) / 700)));
+  for (let i = 0; i < N; i++) { const a = data[i * 4 + 3]; if (a < 8 || a > 240) continue; data[i * 4 + 3] = Math.round(a * Math.min(k[i], kb[i] * 1.0 + 0.15 > 1 ? 1 : kb[i] + 0.15) * 1); }
+}
+
+// foreground colour estimation (blur-fusion): recover the true person colour at semi-transparent edges
+function decontaminate(img, srcCanvas) {
+  const { data, width: W, height: H } = img, N = W * H;
+  let sd;
+  if (srcCanvas.width === W && srcCanvas.height === H) sd = srcCanvas.getContext("2d").getImageData(0, 0, W, H).data;
+  else { const t = document.createElement("canvas"); t.width = W; t.height = H; const tx = t.getContext("2d"); tx.drawImage(srcCanvas, 0, 0, W, H); sd = tx.getImageData(0, 0, W, H).data; }
+  const a = new Float32Array(N), ia = new Float32Array(N);
+  for (let i = 0; i < N; i++) { a[i] = data[i * 4 + 3] / 255; ia[i] = 1 - a[i]; }
+  const F = [0, 1, 2].map((c) => { const f = new Float32Array(N); for (let i = 0; i < N; i++) f[i] = sd[i * 4 + c]; return f; });
+  const I = F.map((f) => Float32Array.from(f));
+  const rad = [Math.max(6, Math.round(Math.max(W, H) / 150)), 2];
+  for (const r of rad) {
+    const ba = box(a, W, H, r), bia = box(ia, W, H, r);
+    for (let c = 0; c < 3; c++) {
+      const fa = new Float32Array(N), fb = new Float32Array(N);
+      for (let i = 0; i < N; i++) { fa[i] = F[c][i] * a[i]; fb[i] = I[c][i] * ia[i]; }
+      const bf = box(fa, W, H, r), bb = box(fb, W, H, r);
+      for (let i = 0; i < N; i++) {
+        if (a[i] > 0.995 || a[i] < 0.002) continue;
+        const Fb = ba[i] > 1e-4 ? bf[i] / ba[i] : I[c][i], Bb = bia[i] > 1e-4 ? bb[i] / bia[i] : I[c][i];
+        const v = Fb + a[i] * (I[c][i] - a[i] * Fb - (1 - a[i]) * Bb);
+        F[c][i] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+    }
+  }
+  for (let i = 0; i < N; i++) { if (a[i] < 0.002) continue; data[i * 4] = F[0][i]; data[i * 4 + 1] = F[1][i]; data[i * 4 + 2] = F[2][i]; }
 }
 
 // head top, centroid, estimated head height from the person mask
