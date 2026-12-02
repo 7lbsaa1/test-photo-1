@@ -59,3 +59,5 @@ select{padding:9px;border-radius:10px;border:1px solid var(--line);background:va
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes float{50%{transform:translateY(-6px)}}
 @media(max-width:760px){.grid,.sheetgrid{grid-template-columns:1fr}.sheet{max-height:none}.nav{display:none}.theme-root{margin-inline-start:auto}.steps li:not(:last-child)::after{display:none}}
+
+.drop .cropnote{margin-top:8px;padding:8px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);color:var(--text);font-weight:700;font-size:14px}
