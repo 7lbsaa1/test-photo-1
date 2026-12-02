@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صورة رسمية - منصة حلبسة</title>
+<meta name="description" content="حوّل صورتك العادية لصورة رسمية بخلفية بيضاء، بمقاس الأوراق الرسمية، وورقة طباعة جاهزة للمصور. كل حاجة بتتم على جهازك.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="https://7lbsaa1.github.io/7lbsaa/">حلبسة</a>
+  <button id="theme" class="icon-btn" aria-label="تغيير المظهر">◐</button>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>صورة رسمية جاهزة للأوراق</h1>
+    <p>ارفع صورتك العادية، وخد صورة بخلفية بيضاء نضيفة، بمقاس الأوراق الرسمية، وورقة طباعة تبعتها للمصور.</p>
+    <p class="priv">🔒 الصورة بتتعالج على جهازك ومبتترفعش لأي سيرفر.</p>
+  </section>
+
+  <section class="card" id="step-upload">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/*" hidden>
+      <div class="drop-icon">📷</div>
+      <strong>اضغط لاختيار صورة أو اسحبها هنا</strong>
+      <span>الأفضل: وشك واضح، إضاءة كويسة، وكتافك ظاهرة</span>
+    </label>
+  </section>
+
+  <section class="card hidden" id="step-work">
+    <div class="progress hidden" id="prog">
+      <div class="bar"><i id="barfill"></i></div>
+      <span id="progtext">جاري التحضير...</span>
+    </div>
+
+    <div class="grid" id="results">
+      <figure>
+        <figcaption>الصورة الأصلية</figcaption>
+        <canvas id="cOrig"></canvas>
+      </figure>
+      <figure>
+        <figcaption>الصورة الرسمية</figcaption>
+        <div class="checker"><canvas id="cId"></canvas></div>
+      </figure>
+    </div>
+
+    <div class="controls" id="controls">
+      <label>حجم الوش في الإطار <input type="range" id="zoom" min="60" max="140" value="100"></label>
+      <label>أعلى / أسفل <input type="range" id="shift" min="-30" max="30" value="0"></label>
+      <label>يمين / شمال <input type="range" id="hshift" min="-30" max="30" value="0"></label>
+      <label>حواف الشخص (أنحف ↔ أعرض) <input type="range" id="edge" min="-10" max="10" value="0"></label>
+      <label>حدة الصورة <input type="range" id="sharp" min="0" max="100" value="35"></label>
+      <label>فرشاة مسح بقايا الخلفية (اسحب على الصورة الرسمية)
+        <span class="row"><button class="btn small" id="brush" type="button">تفعيل الفرشاة</button><button class="btn small" id="undo" type="button">تراجع</button></span>
+        <input type="range" id="bsize" min="4" max="60" value="22">
+      </label>
+      <label>مقاس الصورة
+        <select id="size">
+          <option value="4x6" selected>4 × 6 سم</option>
+          <option value="3x4">3 × 4 سم</option>
+          <option value="3.5x4.5">3.5 × 4.5 سم</option>
+          <option value="5x5">5 × 5 سم</option>
+          <option value="3.5x5">3.5 × 5 سم</option>
+        </select>
+      </label>
+      <label>اتجاه الورقة
+        <select id="orient"><option value="p" selected>طولي 10×15</option><option value="l">عرضي 15×10</option></select>
+      </label>
+    </div>
+
+    <div class="grid sheetgrid hidden" id="sheetwrap">
+      <figure>
+        <figcaption id="sheetcap">ورقة الطباعة</figcaption>
+        <canvas id="cSheet" class="sheet"></canvas>
+      </figure>
+      <div class="actions">
+        <button class="btn primary" id="dlId">تحميل الصورة الرسمية</button>
+        <button class="btn primary" id="dlSheet">تحميل ورقة الطباعة (للمصور)</button>
+        <button class="btn" id="again">صورة جديدة</button>
+        <p class="hint">الورقة بدقة 300 DPI وجاهزة تتطبع على ورق 10×15 سم بحجم حقيقي (من غير تكبير أو "Fit to page").</p>
+      </div>
+    </div>
+  </section>
+  <p class="err hidden" id="err"></p>
+</main>
+
+<footer>جميع الحقوق محفوظة منصة <a href="https://7lbsaa1.github.io/7lbsaa/">حلبسة</a></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
